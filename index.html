@@ -110,12 +110,12 @@ const NAMES=['初級','中級','進階'];
 const DEF={lv:[
   {total:8,target:2,speed:3,time:6,pads:0},
   {total:8,target:3,speed:4,time:8,pads:2},
-  {total:10,target:4,speed:6,time:10,pads:4}],
-  all:{mode:'tap',rounds:5,cue:3,limit:0,size:1,skin:'red'},sound:true};
+  {total:10,target:4,speed:4,time:10,pads:2}],
+  all:{mode:'tap',rounds:5,cue:3,limit:0,size:1,skin:'red',again:'on'},sound:true};
 const copy=o=>JSON.parse(JSON.stringify(o));
 let S=copy(DEF);
-try{const o=JSON.parse(localStorage.getItem('fishTrack1'));if(o&&o.lv&&o.lv.length===3)S={lv:o.lv.map((l,i)=>({...DEF.lv[i],...l})),all:{...DEF.all,...o.all},sound:o.sound!==false}}catch(e){}
-const save=()=>{try{localStorage.setItem('fishTrack1',JSON.stringify(S))}catch(e){}};
+try{const o=JSON.parse(localStorage.getItem('fishTrack2'));if(o&&o.lv&&o.lv.length===3)S={lv:o.lv.map((l,i)=>({...DEF.lv[i],...l})),all:{...DEF.all,...o.all},sound:o.sound!==false}}catch(e){}
+const save=()=>{try{localStorage.setItem('fishTrack2',JSON.stringify(S))}catch(e){}};
 
 /* ---------- 小魚（俯視）：先畫一張精細的魚，再烘焙成擺尾動畫 ---------- */
 const SKIN={
@@ -223,13 +223,13 @@ function spread(n,margin,make){const out=[];for(let i=0;i<n;i++){let best,bd=-1;
 const newFish=o=>({...o,a:R(TAU),w:0,wt:0,k:R(FR),glow:0,sel:false,target:false,rec:[],num:0});
 function homePads(){const r=Math.min(W,H)*.17;pads=[{x:W*.02,y:H*.95,r:r*1.15,v:1},{x:W*.2,y:H*1.03,r:r*.8,v:0},{x:W*.0,y:H*.02,r:r*.8,v:2},{x:W*.99,y:H*.03,r,v:0},{x:W*1.0,y:H*.97,r:r*.75,v:2}].map(p=>({...p,o:R(6)}));padA=1}
 function step(dt,speed,settle){
-  const v=speed*L,turn=2+speed*1.5,gap=settle?.95:.72;
+  const v=speed*L,turn=2+speed*1.5,gap=settle?1.05:1.0;
   for(const f of fish){
     f.wt-=dt;if(f.wt<=0){f.wt=R(1.3,.4);f.w=R(1.5,-1.5)}
     let hx=Math.cos(f.a),hy=Math.sin(f.a),m=L*1.05;
     const l=f.x-box.x,r=box.x+box.w-f.x,u=f.y-box.y,d=box.y+box.h-f.y;
     if(l<m)hx+=(1-l/m)*2.6;if(r<m)hx-=(1-r/m)*2.6;if(u<m)hy+=(1-u/m)*2.6;if(d<m)hy-=(1-d/m)*2.6;
-    for(const o of fish)if(o!==f){const dx=f.x-o.x,dy=f.y-o.y,q=Math.hypot(dx,dy)||1;if(q<L*1.35){const s=(1-q/(L*1.35))*2.2;hx+=dx/q*s;hy+=dy/q*s}}
+    for(const o of fish)if(o!==f){const dx=f.x-o.x,dy=f.y-o.y,q=Math.hypot(dx,dy)||1;if(q<L*1.9){const s=(1-q/(L*1.9))*3.2;hx+=dx/q*s;hy+=dy/q*s}}
     let da=Math.atan2(hy,hx)-f.a;da=Math.atan2(Math.sin(da),Math.cos(da));
     if(speed>.02)f.a+=clamp(da*4+f.w,-turn,turn)*dt*Math.min(1,speed*2);
     f.x+=Math.cos(f.a)*v*dt;f.y+=Math.sin(f.a)*v*dt;f.k+=dt*(5+speed*13);
@@ -265,8 +265,14 @@ function ask(){
 }
 function prompt2(){
   const n=G0.p.target,s=fish.filter(f=>f.sel).length;
-  if(group())return say(`剛才發光的是哪 ${n} 隻？說出號碼`,['公布答案',reveal]);
-  say(s<n?`點出剛才發光的小魚，還差 ${n-s} 隻`:'選好了嗎？',['確定',reveal]);$('acts').firstChild.disabled=s<n;
+  const ag=S.all.again!=='off'?[['再看一次',again,'alt']]:[];
+  if(group())return say(`剛才發光的是哪 ${n} 隻？說出號碼`,...ag,['公布答案',reveal]);
+  say(s<n?`點出剛才發光的小魚，還差 ${n-s} 隻`:'選好了嗎？',...ag,['確定',reveal]);$('acts').lastChild.disabled=s<n;
+}
+// 作答前再看一次：從發光開始，照原本的路線重播，發光只在開頭出現
+function again(){
+  if(phase!=='answer')return;fish.forEach(f=>{f.sel=false;Object.assign(f,f.rec[0])});to('again');padA=0;clock();
+  say(`再看一次，記住發光的 ${G0.p.target} 隻小魚`);sfx.cue();
 }
 function reveal(){
   if(phase!=='answer')return;to('reveal');clock();const n=G0.p.target,hit=fish.filter(f=>f.sel&&f.target).length;
@@ -297,6 +303,13 @@ function update(dt){
     if(mv){clock(T-ph,T);if(ph>=T){to('settle');clock()}}else if(ph>1.3)ask();
   }else if(phase==='answer'){step0(dt);if(A.limit){clock(A.limit-ph,A.limit);if(ph>=A.limit)reveal()}}
   else if(phase==='reveal'){step0(dt);glow=ease(ph/.5)}
+  else if(phase==='again'){
+    const c=A.cue+.9,n=fish[0].rec.length,i=Math.floor((ph-c)*60);
+    if(ph<c){glow=ease(ph/.5)*(1-ease((ph-A.cue)/.6))*(.86+.14*Math.cos(ph*5));step0(dt)}
+    else{if(i>=n){fish.forEach(f=>Object.assign(f,f.rec[n-1]));padA=.15;return ask()}
+      if(ph-dt<c){sfx.go();say('眼睛跟著牠們')}
+      padA=i<n-78?ease((ph-c)/.8):1-.85*ease((i-(n-78))/54);fish.forEach(f=>{Object.assign(f,f.rec[i]);f.k+=dt*(5+spd(G0.p.speed)*13)})}
+  }
   else if(phase==='replay'){
     glow=1;const n=fish[0].rec.length,i=Math.floor(ph*60),T=n/60;padA=.45*Math.min(1,ph*2,Math.max(.33,(T-ph)));
     if(i>=n)return endReplay();fish.forEach(f=>{Object.assign(f,f.rec[i]);f.k+=dt*(5+spd(G0.p.speed)*13)});clock(T-ph,T);
@@ -316,7 +329,7 @@ function draw(){
   for(const f of fish)if(f.glow>.01){g.globalAlpha=f.glow*.9;const r=L*.98;g.drawImage(halo,f.x-r,f.y-r,r*2,r*2)}
   g.globalCompositeOperation='source-over';g.globalAlpha=1;
   for(const f of fish){g.save();g.translate(f.x,f.y);g.rotate(f.a);g.drawImage(sp.im[fr(f)],-w/2,-h/2,w,h);if(f.glow>.01){g.globalAlpha=f.glow;g.drawImage(gd.im[fr(f)],-w/2,-h/2,w,h)}g.restore()}
-  if(padA>.01)for(const p of pads){const a=calm?0:Math.sin(now*.5+p.o)*.04,y=p.y+(calm?0:Math.sin(now*.8+p.o)*2);g.globalAlpha=padA*.8;g.drawImage(padShadow,p.x-p.r*1.12+p.r*.1,y-p.r*1.12+p.r*.17,p.r*2.24,p.r*2.24);g.globalAlpha=padA;g.save();g.translate(p.x,y);g.rotate(a);const z=p.r*1.12;g.drawImage(PADS[p.v],-z,-z,z*2,z*2);g.restore()}
+  if(padA>.01)for(const p of pads){const a=calm?0:Math.sin(now*.5+p.o)*.04,y=p.y+(calm?0:Math.sin(now*.8+p.o)*2);g.globalAlpha=padA*.8;g.drawImage(padShadow,p.x-p.r*1.12+p.r*.1,y-p.r*1.12+p.r*.17,p.r*2.24,p.r*2.24);g.globalAlpha=padA*.8;g.save();g.translate(p.x,y);g.rotate(a);const z=p.r*1.12;g.drawImage(PADS[p.v],-z,-z,z*2,z*2);g.restore()}
   g.globalAlpha=1;
   if(phase==='cue')for(const f of fish)if(f.glow>.05){const c=(ph*.8)%1;g.globalAlpha=f.glow*(1-c);g.lineWidth=3;g.strokeStyle='#fff3b8';g.beginPath();g.arc(f.x,f.y,L*(.5+c*.45),0,TAU);g.stroke();g.globalAlpha=1}
   if(phase==='answer')for(const f of fish){if(f.sel)mark(f,'#fff');if(group())badge(f,f.num,'#f7faf4','#12302e')}
@@ -354,7 +367,7 @@ function drawLevels(){$('levels').innerHTML=S.lv.map((p,i)=>`<button class="lv" 
 let tab=0;
 const LV=[['target','追蹤目標','發光的小魚有幾隻',1,6,1,v=>v+' 隻'],['total','小魚總數','包含發光的小魚',4,16,1,v=>v+' 隻'],['speed','游動速度','數字越大游得越快',1,10,1,v=>v],['time','追蹤時間','小魚游多久才停下',3,30,1,v=>v+' 秒'],['pads','荷葉遮蔽','小魚會從荷葉下面游過',0,6,1,v=>v?v+' 片':'沒有']];
 const ALL=[['rounds','每次題數','',1,20,1,v=>v+' 題'],['cue','發光時間','記住目標的時間',1,8,1,v=>v+' 秒'],['limit','作答時間','',0,60,5,v=>v?v+' 秒':'不限']];
-const SEG=[['mode','進行方式',[['tap','點選作答'],['group','投影帶領']]],['skin','小魚外觀',[['red','紅金魚'],['koi','紅白錦鯉'],['ink','墨金魚']]],['size','小魚大小',[[0,'小'],[1,'中'],[2,'大']]]];
+const SEG=[['mode','進行方式',[['tap','點選作答'],['group','投影帶領']]],['again','作答前再看一次',[['on','可以'],['off','不行']]],['skin','小魚外觀',[['red','紅金魚'],['koi','紅白錦鯉'],['ink','墨金魚']]],['size','小魚大小',[[0,'小'],[1,'中'],[2,'大']]]];
 function form(){
   const p=S.lv[tab],st=(o,s)=>([k,n,d,a,b,q,f])=>`<div class="row"><span>${n}${d?`<small>${d}</small>`:''}</span><span class="step"><button id="${k}-m" data-s="${s}" data-k="${k}" data-d="${-q}" aria-label="減少${n}" ${o[k]<=a?'disabled':''}>−</button><output>${f(o[k])}</output><button id="${k}-p" data-s="${s}" data-k="${k}" data-d="${q}" aria-label="增加${n}" ${o[k]>=(k==='target'?Math.min(b,o.total-1):b)?'disabled':''}>＋</button></span></div>`;
   $('form').innerHTML=`<div class="seg">${NAMES.map((n,i)=>`<button id="tab${i}" data-tab="${i}" aria-pressed="${i===tab}">${n}</button>`).join('')}</div>${LV.map(st(p,'lv')).join('')}<h3>所有關卡共用</h3>${SEG.map(([k,n,o])=>`<div class="row"><span>${n}${k==='mode'?`<small>${group()?'小魚停下後出現號碼，大家說出答案':'每個人自己點小魚'}</small>`:''}</span><div class="seg">${o.map(([v,t])=>`<button id="${k}-${v}" data-g="${k}" data-v="${v}" aria-pressed="${S.all[k]===v}">${t}</button>`).join('')}</div></div>`).join('')}${ALL.map(st(S.all,'all')).join('')}`;
